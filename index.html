@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lead Reply Copilot – Prototype</title>
+<style>
+:root{--bg:#f6f4fb;--card:#fff;--tx:#1d1a22;--mu:#6b6675;--bd:#d9d4e4;--ok:#1a7f4b;--okb:#dff5e9;--wn:#9a6200;--wnb:#fff0cc;--er:#b3261e;--erb:#fde3e1;--ac:#5b3fd0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15131a;--card:#201d28;--tx:#f1eef7;--mu:#a49eb3;--bd:#363043;--ok:#6fdc9e;--okb:#16372a;--wn:#f2c15c;--wnb:#3a2d10;--er:#ff9a92;--erb:#40201e;--ac:#a794ff}}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.demo{background:var(--tx);color:var(--bg);padding:8px 14px;font-size:13px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.demo label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.demo b{opacity:.8}
+.app{display:grid;grid-template-columns:280px 1fr;min-height:calc(100vh - 40px)}
+@media(max-width:760px){.app{grid-template-columns:1fr}}
+.inbox{border-right:1px solid var(--bd);background:var(--card)}
+.inbox h2{margin:0;padding:14px;font-size:15px;border-bottom:1px solid var(--bd)}
+.lead{padding:12px 14px;border-bottom:1px solid var(--bd);cursor:pointer}
+.lead:hover,.lead.sel{background:var(--bg)}
+.lead small{color:var(--mu)}.tag{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--bg);border:1px solid var(--bd);margin-left:6px}
+.main{padding:18px;max-width:900px}
+.empty{color:var(--mu);padding:40px 0;text-align:center}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.bubble{background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:6px}
+h3{margin:0 0 8px;font-size:14px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--bd)}
+.row:first-of-type{border-top:0}
+.chip{font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.ok{background:var(--okb);color:var(--ok)}.wn{background:var(--wnb);color:var(--wn)}.er{background:var(--erb);color:var(--er)}
+.grow{flex:1}.mu{color:var(--mu);font-size:13px}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:9px;padding:8px 13px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{opacity:.45;cursor:not-allowed}
+button.l{border:0;background:none;color:var(--ac);padding:0;text-decoration:underline}
+textarea{width:100%;min-height:150px;font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:10px;resize:vertical}
+.sk{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--bd),var(--bg),var(--bd));background-size:200% 100%;animation:s 1.2s infinite;margin:10px 0}
+@keyframes s{to{background-position:-200% 0}}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,100%);background:var(--card);border-left:1px solid var(--bd);padding:18px;box-shadow:-8px 0 24px rgba(0,0,0,.18);overflow:auto;z-index:20}
+pre{background:var(--bg);padding:10px;border-radius:8px;font-size:12.5px;white-space:pre-wrap;margin:8px 0}
+.note{font-size:12.5px;color:var(--mu);margin-top:6px}
+.banner{border-radius:10px;padding:10px 12px;margin-bottom:12px}
+</style></head><body>
+<div class="demo"><b>Demo controls</b>
+<label><input type="checkbox" id="fail"> Simulate inventory lookup failure</label>
+<span style="opacity:.7">Model output is simulated (see PRD page 3).</span></div>
+<div class="app">
+<div class="inbox"><h2>Inbox · 3 new</h2><div id="list"></div></div>
+<div class="main" id="main"></div></div>
+<div id="dr"></div>
+<script>
+const L=[
+{id:1,name:"Riya Mehta",ch:"WhatsApp",t:"2 min ago",msg:"Looking for a 2BHK in Bandra under ₹50,000 a month. Ready to move. Is parking included?"},
+{id:2,name:"Arjun Nair",ch:"Email",t:"18 min ago",msg:"Hi, any 1BHK near Andheri station? Budget around 30k."},
+{id:3,name:"Sana Qureshi",ch:"WhatsApp",t:"1 hr ago",msg:"Is the Powai 3BHK still available? Can I visit Saturday?"}];
+const INV={price:"₹48,000 / month",avail:"Available (last checked 7 days ago)",parking:""};
+const S={sel:null,state:"idle",ack:{},sent:false,draft:"",manual:false};
+const $=id=>document.getElementById(id);
+function list(){$("list").innerHTML=L.map(l=>`<div class="lead ${S.sel===l.id?"sel":""}" onclick="pick(${l.id})"><b>${l.name}</b><span class="tag">${l.ch}</span><br><small>${l.msg.slice(0,48)}…</small><br><small>${l.t}</small></div>`).join("")}
+function pick(id){S.sel=id;S.ack={};S.sent=false;S.manual=false;list();
+ if(id!==1){S.state="other";render();return}
+ S.state="loading";render();
+ setTimeout(()=>{S.state=$("fail").checked?"fail":"draft";
+  S.draft="Hi Riya, thanks for reaching out! The 2BHK in Bandra is listed at ₹48,000 a month, within your budget. I’m confirming current availability and whether parking is included, and will get back to you shortly.";
+  render()},1600)}
+const lead=()=>L.find(l=>l.id===S.sel);
+function msgCard(){const l=lead();return `<div class="card"><h3>${l.ch} message · ${l.name}</h3><div class="bubble">${l.msg}</div></div>`}
+function flags(){return [
+{k:"price",c:"ok",lab:"Verified",t:"Price ₹48,000 / month",d:"Within the lead’s ₹50,000 budget. Stated in draft."},
+{k:"avail",c:"wn",lab:"Stale",t:"Availability",d:"Last checked 7 days ago (rule: older than 3 days). Not stated in draft."},
+{k:"parking",c:"er",lab:"Missing",t:"Parking",d:"Field is blank in the listing. Not stated in draft."}]}
+function render(){const m=$("main");
+ if(S.state==="idle"){m.innerHTML='<div class="empty">Select a lead to start.</div>';return}
+ if(S.state==="other"){m.innerHTML=msgCard()+'<div class="card"><b>Prototype note</b><p class="mu">Only the Bandra lead (Riya Mehta) is wired up. Select it to see the copilot.</p></div>';return}
+ if(S.state==="loading"){m.innerHTML=msgCard()+'<div class="card"><h3>Copilot</h3><b>Checking inventory…</b><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div><div class="sk" style="width:70%"></div><div class="mu">Looking up the listing and drafting a reply. Nothing is sent to the lead.</div></div>';return}
+ if(S.state==="fail"){m.innerHTML=msgCard()+`<div class="card"><div class="banner er"><b>Couldn’t reach inventory.</b><br>The copilot has no listing data, so it did not draft a reply. Nothing was sent.</div>
+ <div class="mu">Trigger: lookup timeout or error. Who acts next: you.</div>
+ <div class="actions"><button class="p" onclick="pick(1)">Retry lookup</button><button onclick="manual()">Write reply myself</button><button onclick="askCol()">Ask a colleague</button></div><div id="fx"></div></div>`;return}
+ if(S.manual){m.innerHTML=msgCard()+`<div class="card"><h3>Manual reply</h3><textarea id="ta" placeholder="Type your reply to ${lead().name}…"></textarea><div class="note">Lead context is pre-filled: Bandra · 2BHK · budget under ₹50,000 · ready to move · asks about parking.</div><div class="actions"><button class="p" onclick="sendManual()">Send</button><button onclick="S.manual=false;render()">Back</button></div></div>`;return}
+ if(S.sent){m.innerHTML=msgCard()+'<div class="card"><div class="banner ok"><b>Sent to Riya Mehta.</b><br>Approved by you. Pending items were left as “I’m confirming” in the reply.</div><button onclick="S.sel=null;S.state=\'idle\';list();render()">Back to inbox</button></div>';return}
+ const f=flags(),need=f.filter(x=>x.c!=="ok"),done=need.every(x=>S.ack[x.k]);
+ m.innerHTML=msgCard()+`<div class="card"><h3>Needs checking</h3>${f.map(x=>`<div class="row"><span class="chip ${x.c}">${x.lab}</span><div class="grow"><b>${x.t}</b><div class="mu">${x.d} <button class="l" onclick="src()">View source</button></div></div>${x.c!=="ok"?`<label class="mu"><input type="checkbox" ${S.ack[x.k]?"checked":""} onchange="S.ack['${x.k}']=this.checked;render()"> Reviewed</label>`:""}</div>`).join("")}</div>
+ <div class="card"><h3>Draft reply (editable)</h3><textarea id="ta" oninput="S.draft=this.value">${S.draft}</textarea>
+ <div class="note">Simulated model output. If you confirm parking or availability yourself, edit the draft before approving.</div>
+ <div class="actions"><button class="p" ${done?"":"disabled"} onclick="S.sent=true;render()">Approve and send</button><span class="mu">${done?"Ready to send.":"Review "+need.filter(x=>!S.ack[x.k]).length+" flagged item(s) to enable sending."}</span><button onclick="manual()">Write myself</button></div></div>`}
+function manual(){S.manual=true;S.state="draft";render()}
+function sendManual(){S.manual=false;S.sent=true;S.state="draft";render()}
+function askCol(){$("fx").innerHTML='<pre>To: Colleague (listings)\nCan you confirm for the Bandra 2BHK (₹48,000): is it still available, and is parking included? Lead is waiting on WhatsApp.</pre><div class="mu">Message pre-written. Copy or send via your usual channel.</div>'}
+function src(){$("dr").innerHTML=`<div class="drawer"><b>Source: inventory entry</b><pre>Listing: 2BHK, Bandra
+Rent: ₹48,000 / month
+Status: Available
+Availability last verified: 7 days ago
+Parking: (blank)</pre><div class="note">Handoff rule: the copilot may only state a field that is present and verified within 3 days (3 days is an assumption, to be set from interviews). Otherwise it flags the field and says “I’m confirming”.</div><div class="actions"><button onclick="$('dr').innerHTML=''">Close</button></div></div>`}
+list();render();
+</script></body></html>
